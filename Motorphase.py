@@ -3,263 +3,692 @@ import streamlit.components.v1 as components
 from datetime import datetime
 import math
 
-st.set_page_config(page_title="MOTORPHASE PRO", page_icon="⚡", layout="wide", initial_sidebar_state="collapsed")
+# ==========================================
+# MOTORPHASE PRO
+# Industrial Motor Control & Monitoring
+# ==========================================
 
-defaults = {"motor": "STOP", "trip": False, "logs": [], "history": [], "notice": ""}
-for key, value in defaults.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+st.set_page_config(
+    page_title="MOTORPHASE PRO",
+    page_icon="⚡",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-def log_event(message):
-    st.session_state.logs.insert(0, {"Waktu": datetime.now().strftime("%d-%m-%Y %H:%M:%S"), "Aktivitas": message})
-    st.session_state.logs = st.session_state.logs[:100]
+# ==========================================
+# SESSION STATE
+# ==========================================
 
-def start_motor(direction):
-    if st.session_state.trip:
-        st.session_state.notice = "Proteksi aktif. Reset proteksi sebelum menjalankan motor."
-        return
-    if st.session_state.motor not in ("STOP", direction):
-        st.session_state.notice = "Tekan STOP terlebih dahulu sebelum mengganti arah putaran."
-        return
-    if st.session_state.motor != direction:
-        st.session_state.motor = direction
-        log_event(f"Motor dijalankan: {direction}")
+if "motor" not in st.session_state:
+    st.session_state.motor = "STOP"
+
+if "trip" not in st.session_state:
+    st.session_state.trip = False
+
+if "notice" not in st.session_state:
     st.session_state.notice = ""
 
-def stop_motor():
-    if st.session_state.motor != "STOP":
-        log_event("Motor dihentikan")
+if "history" not in st.session_state:
+    st.session_state.history = []
+
+if "logs" not in st.session_state:
+    st.session_state.logs = []
+
+if "menu" not in st.session_state:
+    st.session_state.menu = "Dashboard"
+
+# ==========================================
+# FUNGSI
+# ==========================================
+
+def catat_aktivitas(pesan):
+    waktu = datetime.now().strftime("%H:%M:%S")
+    st.session_state.logs.insert(
+        0, {"Waktu": waktu, "Aktivitas": pesan}
+    )
+    st.session_state.logs = st.session_state.logs[:30]
+
+
+def ubah_motor(arah):
+    if st.session_state.trip:
+        st.session_state.notice = (
+            "Proteksi aktif! Reset proteksi sebelum menjalankan motor."
+        )
+        return
+
+    if arah == "FORWARD" and st.session_state.motor == "REVERSE":
+        st.session_state.notice = (
+            "Hentikan motor terlebih dahulu sebelum memilih Forward."
+        )
+        return
+
+    if arah == "REVERSE" and st.session_state.motor == "FORWARD":
+        st.session_state.notice = (
+            "Hentikan motor terlebih dahulu sebelum memilih Reverse."
+        )
+        return
+
+    st.session_state.motor = arah
+    st.session_state.notice = ""
+    catat_aktivitas("Motor dijalankan: " + arah)
+
+
+def hentikan_motor():
     st.session_state.motor = "STOP"
     st.session_state.notice = ""
+    catat_aktivitas("Motor dihentikan")
+
 
 def emergency_stop():
     st.session_state.motor = "STOP"
     st.session_state.trip = True
-    st.session_state.notice = "EMERGENCY STOP SIMULASI AKTIF"
-    log_event("Emergency Stop diaktifkan")
+    st.session_state.notice = "EMERGENCY STOP AKTIF!"
+    catat_aktivitas("EMERGENCY STOP")
 
-def reset_protection():
+
+def reset_proteksi():
     st.session_state.trip = False
     st.session_state.motor = "STOP"
     st.session_state.notice = ""
-    log_event("Proteksi di-reset")
+    catat_aktivitas("Proteksi di-reset")
+
+
+# ==========================================
+# PERHITUNGAN SIMULASI
+# ==========================================
+
+motor = st.session_state.motor
+
+tegangan = 380
+frekuensi = 50
+
+if motor == "STOP" or st.session_state.trip:
+    arus = 0.0
+    rpm = 0
+    daya = 0.0
+elif motor == "FORWARD":
+    arus = 2.4
+    rpm = 1450
+    daya = math.sqrt(3) * tegangan * arus * 0.8 / 1000
+else:
+    arus = 2.4
+    rpm = -1450
+    daya = math.sqrt(3) * tegangan * arus * 0.8 / 1000
+
+# Simpan data monitoring ketika kondisi berubah
+if not st.session_state.history or (
+    st.session_state.history[-1]["Status"] != motor
+):
+    st.session_state.history.append({
+        "Waktu": datetime.now().strftime("%H:%M:%S"),
+        "Arus": arus,
+        "RPM": abs(rpm),
+        "Status": motor
+    })
+
+st.session_state.history = st.session_state.history[-20:]
+
+# ==========================================
+# CSS
+# ==========================================
 
 st.markdown("""
 <style>
-:root { color-scheme: dark; }
-.stApp { background: radial-gradient(circle at top right, #142d49 0, #081525 48%, #06111e 100%); color: #eaf2ff; }
-[data-testid="stHeader"] { background: rgba(5,16,29,.82); }
-[data-testid="stSidebar"] { background: #0b1c30; }
-.block-container { max-width: 1500px; padding-top: 1.2rem; padding-bottom: 2rem; }
-h1,h2,h3,h4,p,label { color: #eaf2ff !important; }
-.panel { background: linear-gradient(145deg,#122a43,#0e2035); border: 1px solid #24415f; border-radius: 15px; padding: 18px; margin-bottom: 14px; }
-.metric-card { background: linear-gradient(145deg,#163452,#10243a); border: 1px solid #2a4d6c; border-radius: 14px; padding: 16px; min-height: 112px; }
-.metric-label { color:#9eb8d2; font-size: .76rem; letter-spacing:1px; }
-.metric-value { color:#fff; font-size: clamp(1.45rem,3vw,2rem); font-weight:800; margin-top:8px; }
-.pill { display:inline-block; padding:7px 12px; border-radius:8px; font-size:.8rem; font-weight:800; }
-.phase { display:inline-block; margin:4px; padding:9px 13px; border-radius:8px; background:#123b36; color:#63efb6; font-weight:800; }
-div.stButton > button { border-radius:10px; min-height:44px; font-weight:750; border:1px solid #315777; }
-div[data-testid="stMetric"] { background:#142c46; border:1px solid #294866; border-radius:11px; padding:12px; }
-[data-testid="stDataFrame"] { border:1px solid #294866; border-radius:10px; }
-hr { border-color:#28425e; }
-@media (max-width: 700px) {
-.block-container { padding: .8rem .7rem 1.5rem .7rem; }
-.panel { padding:13px; }
-h1 { font-size:1.75rem !important; }
-h2 { font-size:1.3rem !important; }
-.metric-card { min-height:95px; padding:12px; }
-.metric-label { font-size:.68rem; }
+.stApp {
+    background: #071321;
+    color: #eaf2ff;
+}
+[data-testid="stSidebar"] {
+    background: #0c1c30;
+    border-right: 1px solid #203b59;
+}
+.block-container {
+    padding-top: 1.5rem;
+    padding-bottom: 2rem;
+    max-width: 1600px;
+}
+h1, h2, h3, p, label {
+    color: #eaf2ff !important;
+}
+small {
+    color: #9cb1c9;
+}
+.metric-box {
+    background: linear-gradient(145deg,#142c47,#102239);
+    border: 1px solid #254765;
+    border-radius: 14px;
+    padding: 18px;
+    min-height: 120px;
+}
+.metric-label {
+    color: #9cb6d2;
+    font-size: 13px;
+    letter-spacing: 1px;
+}
+.metric-number {
+    font-size: 29px;
+    font-weight: 750;
+    color: #ffffff;
+    margin-top: 12px;
+}
+.panel {
+    background: #10243a;
+    border: 1px solid #25415e;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 15px;
+}
+.status-pill {
+    display: inline-block;
+    padding: 8px 14px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: bold;
+}
+.phase {
+    display: inline-block;
+    background: #123b36;
+    color: #54efb0;
+    padding: 10px 16px;
+    margin: 4px;
+    border-radius: 8px;
+    font-weight: bold;
+}
+.info-text {
+    color: #9cb6d2;
+    font-size: 13px;
+}
+div.stButton > button {
+    border-radius: 9px;
+    min-height: 45px;
+    font-weight: bold;
+    border: 1px solid #31577a;
+}
+div[data-testid="stMetric"] {
+    background: #142c47;
+    border: 1px solid #254765;
+    padding: 12px;
+    border-radius: 10px;
+}
+hr {
+    border-color: #25415e;
 }
 </style>
 """, unsafe_allow_html=True)
 
+# ==========================================
+# SIDEBAR
+# ==========================================
+
 with st.sidebar:
     st.markdown("# ⚡ MOTORPHASE")
-    st.caption("INDUSTRIAL MOTOR SIMULATOR")
-    page = st.radio("NAVIGASI", ["Dashboard", "Kontrol Motor", "Diagram", "Monitoring", "Riwayat", "Tentang"])
+    st.caption("INDUSTRIAL CONTROL SYSTEM")
     st.divider()
+
+    st.markdown("### NAVIGATION")
+
+    menu = st.radio(
+        "Pilih halaman",
+        ["Dashboard", "Motor Control", "Diagram",
+         "Monitoring", "Riwayat", "About"],
+        label_visibility="collapsed",
+        index=[
+            "Dashboard", "Motor Control", "Diagram",
+            "Monitoring", "Riwayat", "About"
+        ].index(st.session_state.menu)
+    )
+
+    st.session_state.menu = menu
+
+    st.divider()
+    st.markdown("### SYSTEM STATUS")
+
     if st.session_state.trip:
         st.error("PROTECTION TRIP")
-    elif st.session_state.motor == "STOP":
+    elif motor == "STOP":
         st.warning("MOTOR STANDBY")
     else:
         st.success("SYSTEM RUNNING")
-    st.caption("PRO v2.1 • Mobile responsive")
 
-motor = st.session_state.motor
-trip = st.session_state.trip
-voltage, frequency = 380.0, 50.0
-current = 0.0 if motor == "STOP" or trip else 2.4
-rpm = 0 if motor == "STOP" or trip else 1450
-power_kw = math.sqrt(3) * voltage * current * 0.8 / 1000
+    st.caption("MOTORPHASE PRO v2.0")
+    st.caption("Educational Simulation")
 
-snapshot_key = (motor, trip)
-if st.session_state.get("last_snapshot") != snapshot_key:
-    st.session_state.history.append({"Waktu": datetime.now().strftime("%H:%M:%S"), "Arus (A)": current, "Kecepatan (RPM)": rpm})
-    st.session_state.history = st.session_state.history[-30:]
-    st.session_state.last_snapshot = snapshot_key
+# ==========================================
+# HEADER
+# ==========================================
 
-head1, head2 = st.columns([3, 1])
-with head1:
+kiri, kanan = st.columns([3, 1])
+
+with kiri:
     st.title("⚡ MOTORPHASE PRO")
-    st.caption("THREE-PHASE INDUCTION MOTOR • FORWARD / REVERSE")
-with head2:
-    st.markdown("<div style='text-align:right;color:#9eb8d2;font-size:.8rem'>● SIMULATION MODE<br>WEB ACCESS READY</div>", unsafe_allow_html=True)
+    st.caption(
+        "THREE PHASE INDUCTION MOTOR | FORWARD & REVERSE CONTROL"
+    )
 
-if trip:
+with kanan:
+    st.markdown(
+        "<p style='text-align:right;color:#9cb6d2'>"
+        "● SIMULATION MODE<br>CONTROL SYSTEM ONLINE</p>",
+        unsafe_allow_html=True
+    )
+
+if st.session_state.trip:
     st.error("⚠️ PROTEKSI AKTIF — MOTOR DIHENTIKAN")
-elif st.session_state.notice:
+
+if st.session_state.notice:
     st.warning(st.session_state.notice)
+
 st.divider()
 
-if page == "Dashboard":
+# ==========================================
+# DASHBOARD
+# ==========================================
+
+if menu == "Dashboard":
+
     st.subheader("SYSTEM OVERVIEW")
-    if trip:
-        color, status = "#ff6474", "PROTECTION TRIP"
+
+    # Status
+    if st.session_state.trip:
+        warna = "#ff5364"
+        status = "PROTECTION TRIP"
     elif motor == "FORWARD":
-        color, status = "#38dfa6", "RUNNING FORWARD"
+        warna = "#27d99a"
+        status = "RUNNING FORWARD"
     elif motor == "REVERSE":
-        color, status = "#56b5ff", "RUNNING REVERSE"
+        warna = "#43a6ff"
+        status = "RUNNING REVERSE"
     else:
-        color, status = "#ffc45c", "STANDBY"
-    st.markdown(f'<span class="pill" style="background:{color};color:#071321">● {status}</span>', unsafe_allow_html=True)
-    cols = st.columns(4)
-    metrics = [("VOLTAGE", f"{voltage:.0f} V"), ("CURRENT", f"{current:.1f} A"), ("SPEED", f"{rpm} RPM"), ("POWER (EST.)", f"{power_kw:.2f} kW")]
-    for col, (label, value) in zip(cols, metrics):
-        with col:
-            st.markdown(f'<div class="metric-card"><div class="metric-label">{label}</div><div class="metric-value">{value}</div></div>', unsafe_allow_html=True)
-    left, right = st.columns([1.1, 1])
-    with left:
+        warna = "#f5b942"
+        status = "STANDBY"
+
+    st.markdown(
+        f'<span class="status-pill" style="background:{warna};'
+        f'color:#071321;">● {status}</span>',
+        unsafe_allow_html=True
+    )
+
+    st.write("")
+
+    # Kartu monitoring
+    a, b, c, d = st.columns(4)
+
+    with a:
+        st.markdown(f"""
+        <div class="metric-box">
+        <div class="metric-label">VOLTAGE</div>
+        <div class="metric-number">{tegangan} V</div>
+        <div class="info-text">Three phase</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with b:
+        st.markdown(f"""
+        <div class="metric-box">
+        <div class="metric-label">CURRENT</div>
+        <div class="metric-number">{arus:.1f} A</div>
+        <div class="info-text">Motor current</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with c:
+        st.markdown(f"""
+        <div class="metric-box">
+        <div class="metric-label">SPEED</div>
+        <div class="metric-number">{abs(rpm)} RPM</div>
+        <div class="info-text">Motor rotation</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    with d:
+        st.markdown(f"""
+        <div class="metric-box">
+        <div class="metric-label">POWER</div>
+        <div class="metric-number">{daya:.2f} kW</div>
+        <div class="info-text">Estimated power</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.write("")
+
+    kiri, kanan = st.columns([1.2, 1])
+
+    with kiri:
         st.markdown('<div class="panel">', unsafe_allow_html=True)
         st.subheader("MOTOR VISUALIZATION")
-        active = motor != "STOP" and not trip
-        components.html(f"""<html><body style="margin:0;background:#122a43;color:#fff;text-align:center;font-family:Arial">
-<style>.rotor{{width:130px;height:130px;border:9px solid #2998ef;border-radius:50%;margin:14px auto;display:flex;align-items:center;justify-content:center;font-size:48px;color:#75caff;box-shadow:0 0 24px #147acb;animation:{'spin 2s linear infinite' if active else 'none'};}}@keyframes spin{{to{{transform:rotate(360deg)}}}}</style>
-<div class="rotor">⚙</div><h2>{motor}</h2><p>{'Motor sedang berputar' if active else 'Motor berhenti'}</p></body></html>""", height=225)
+
+        animasi = motor != "STOP" and not st.session_state.trip
+
+        components.html(f"""
+        <html>
+        <body style="background:#10243a;color:white;
+                     text-align:center;font-family:Arial;">
+        <style>
+        .rotor {{
+            width:145px;height:145px;
+            border:10px solid #2695ed;
+            border-radius:50%;
+            margin:20px auto;
+            display:flex;align-items:center;
+            justify-content:center;
+            color:#70caff;font-size:52px;
+            box-shadow:0 0 25px #147acb;
+            animation:{'spin 2s linear infinite' if animasi else 'none'};
+        }}
+        @keyframes spin {{
+            from {{transform:rotate(0deg)}}
+            to {{transform:rotate(360deg)}}
+        }}
+        </style>
+        <div class="rotor">⚙</div>
+        <h2>{motor}</h2>
+        <p>{'Motor sedang berputar' if animasi else 'Motor berhenti'}</p>
+        </body>
+        </html>
+        """, height=245)
+
         st.markdown("</div>", unsafe_allow_html=True)
-    with right:
+
+    with kanan:
         st.markdown('<div class="panel">', unsafe_allow_html=True)
         st.subheader("PHASE INDICATOR")
-        st.markdown('<span class="phase">R ● NORMAL</span><span class="phase">S ● NORMAL</span><span class="phase">T ● NORMAL</span>', unsafe_allow_html=True)
+
+        st.markdown("""
+        <span class="phase">R ● NORMAL</span>
+        <span class="phase">S ● NORMAL</span>
+        <span class="phase">T ● NORMAL</span>
+        """, unsafe_allow_html=True)
+
         st.divider()
         st.subheader("CONTACTOR STATUS")
-        st.write("KM1 — Forward:", "🟢 ACTIVE" if motor == "FORWARD" else "⚪ OFF")
+
+        st.write(
+            "KM1 - Forward:",
+            "🟢 ACTIVE" if motor == "FORWARD" else "⚪ OFF"
+        )
         st.progress(1.0 if motor == "FORWARD" else 0.0)
-        st.write("KM2 — Reverse:", "🔵 ACTIVE" if motor == "REVERSE" else "⚪ OFF")
+
+        st.write(
+            "KM2 - Reverse:",
+            "🔵 ACTIVE" if motor == "REVERSE" else "⚪ OFF"
+        )
         st.progress(1.0 if motor == "REVERSE" else 0.0)
+
         st.markdown("</div>", unsafe_allow_html=True)
+
     st.subheader("QUICK CONTROL")
-    a,b,c = st.columns(3)
-    with a:
-        if st.button("▶ FORWARD", use_container_width=True): start_motor("FORWARD"); st.rerun()
-    with b:
-        if st.button("◀ REVERSE", use_container_width=True): start_motor("REVERSE"); st.rerun()
-    with c:
-        if st.button("■ STOP", use_container_width=True): stop_motor(); st.rerun()
 
-elif page == "Kontrol Motor":
+    a, b, c = st.columns(3)
+
+    with a:
+        if st.button("▶ FORWARD", use_container_width=True):
+            ubah_motor("FORWARD")
+            st.rerun()
+
+    with b:
+        if st.button("◀ REVERSE", use_container_width=True):
+            ubah_motor("REVERSE")
+            st.rerun()
+
+    with c:
+        if st.button("■ STOP", use_container_width=True):
+            hentikan_motor()
+            st.rerun()
+
+# ==========================================
+# MOTOR CONTROL
+# ==========================================
+
+elif menu == "Motor Control":
+
     st.subheader("MOTOR CONTROL CENTER")
+    st.caption("Kontrol arah putaran motor induksi tiga fasa")
+
     st.markdown('<div class="panel">', unsafe_allow_html=True)
-    st.write("Pilih arah putaran. Untuk mengubah arah, hentikan motor terlebih dahulu.")
-    a,b,c = st.columns(3)
+    st.subheader("OPERATING COMMAND")
+
+    a, b, c = st.columns(3)
+
     with a:
-        if st.button("▶ FORWARD", use_container_width=True): start_motor("FORWARD"); st.rerun()
+        if st.button("▶ FORWARD", use_container_width=True):
+            ubah_motor("FORWARD")
+            st.rerun()
+
     with b:
-        if st.button("◀ REVERSE", use_container_width=True): start_motor("REVERSE"); st.rerun()
+        if st.button("◀ REVERSE", use_container_width=True):
+            ubah_motor("REVERSE")
+            st.rerun()
+
     with c:
-        if st.button("■ STOP", use_container_width=True): stop_motor(); st.rerun()
+        if st.button("■ STOP", use_container_width=True):
+            hentikan_motor()
+            st.rerun()
+
     st.divider()
-    st.write("Status:", motor)
+    st.write("Status motor:", motor)
+    st.write("Arah putaran:", motor)
+
     st.markdown("</div>", unsafe_allow_html=True)
+
     st.markdown('<div class="panel">', unsafe_allow_html=True)
-    st.subheader("PROTECTION SIMULATION")
-    x,y = st.columns(2)
-    with x:
-        if st.button("🚨 EMERGENCY STOP", use_container_width=True): emergency_stop(); st.rerun()
-    with y:
-        if st.button("↻ RESET PROTECTION", use_container_width=True): reset_protection(); st.rerun()
+    st.subheader("PROTECTION CONTROL")
+
+    a, b = st.columns(2)
+
+    with a:
+        if st.button("🚨 EMERGENCY STOP", use_container_width=True):
+            emergency_stop()
+            st.rerun()
+
+    with b:
+        if st.button("↻ RESET PROTECTION", use_container_width=True):
+            reset_proteksi()
+            st.rerun()
+
     st.markdown("</div>", unsafe_allow_html=True)
-    st.warning("Tombol proteksi ini hanya simulasi perangkat lunak, bukan emergency stop perangkat keras.")
 
-elif page == "Diagram":
-    st.subheader("ELECTRICAL DIAGRAM")
-    t1,t2,t3 = st.tabs(["Rangkaian Daya","Rangkaian Kontrol","Komponen"])
-    with t1:
-        st.code("""SUMBER 3 FASA
- L1       L2       L3
-  |        |        |
-  +--------+--------+
-           |
-    KONTAKTOR KM1 / KM2
-           |
-       OVERLOAD
-         RELAY
-           |
-      MOTOR 3 FASA
-         U V W
+    st.warning(
+        "Emergency Stop pada aplikasi ini hanya simulasi perangkat lunak."
+    )
 
-KM1 = kontaktor Forward
-KM2 = kontaktor Reverse
-Reverse: menukar dua dari tiga fasa.""")
-    with t2:
-        st.code("""FORWARD:
-L -- STOP NC -- TOR NC -- KM2 NC --+-- START FWD NO -- KM1
-                                   +-- KM1 NO --------+
+# ==========================================
+# DIAGRAM
+# ==========================================
 
-REVERSE:
-L -- STOP NC -- TOR NC -- KM1 NC --+-- START REV NO -- KM2
-                                   +-- KM2 NO --------+
+elif menu == "Diagram":
 
-N ------------------------------------------------------
+    st.subheader("ELECTRICAL WIRING DIAGRAM")
 
-NC = Normally Closed | NO = Normally Open""")
-    with t3:
-        st.write("**MCB:** proteksi hubung singkat dan arus lebih sesuai spesifikasi.")
-        st.write("**KM1:** kontaktor arah Forward.")
-        st.write("**KM2:** kontaktor arah Reverse.")
-        st.write("**TOR:** thermal overload relay.")
-        st.write("**Push button:** perintah Start dan Stop.")
-        st.write("**Motor induksi:** mengubah energi listrik menjadi energi mekanik.")
-    st.warning("Diagram ini untuk pembelajaran, bukan gambar kerja siap instalasi. Rangkaian nyata memerlukan interlock listrik dan mekanis serta pemeriksaan teknisi kompeten.")
+    tab1, tab2, tab3 = st.tabs([
+        "Power Circuit", "Control Circuit", "Komponen"
+    ])
 
-elif page == "Monitoring":
-    st.subheader("PERFORMANCE MONITORING")
-    st.caption("Semua nilai pada versi ini adalah simulasi, bukan pembacaan sensor.")
-    a,b,c = st.columns(3)
-    a.metric("Tegangan", f"{voltage:.0f} V")
-    b.metric("Arus", f"{current:.1f} A")
-    c.metric("Frekuensi", f"{frequency:.0f} Hz")
-    d,e = st.columns(2)
-    d.metric("Kecepatan", f"{rpm} RPM")
-    e.metric("Daya perkiraan", f"{power_kw:.2f} kW")
+    with tab1:
+        st.markdown('<div class="panel">', unsafe_allow_html=True)
+        st.subheader("RANGKAIAN DAYA")
+
+        st.code("""
+ SUMBER 3 FASA
+ L1      L2      L3
+ |       |       |
+ +-------+-------+
+         |
+   KONTAKTOR
+   KM1 / KM2
+         |
+    OVERLOAD
+      RELAY
+         |
+   MOTOR 3 FASA
+      U V W
+
+ KM1 = Forward Contactor
+ KM2 = Reverse Contactor
+
+ Reverse dilakukan dengan menukar
+ dua dari tiga urutan fasa.
+        """)
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    with tab2:
+        st.markdown('<div class="panel">', unsafe_allow_html=True)
+        st.subheader("RANGKAIAN KONTROL")
+
+        st.code("""
+ FORWARD:
+
+ L -- STOP NC -- TOR NC -- KM2 NC --+
+                                     +-- START FWD NO -- KM1
+                                     |
+                                     +-- KM1 NO --------+
+
+ REVERSE:
+
+ L -- STOP NC -- TOR NC -- KM1 NC --+
+                                     +-- START REV NO -- KM2
+                                     |
+                                     +-- KM2 NO --------+
+
+ N -----------------------------------------------
+
+ NC = Normally Closed
+ NO = Normally Open
+        """)
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    with tab3:
+        st.markdown('<div class="panel">', unsafe_allow_html=True)
+        st.subheader("KOMPONEN UTAMA")
+
+        st.write("1. MCB: pengaman hubung singkat dan arus lebih sesuai spesifikasinya.")
+        st.write("2. Kontaktor KM1: menghubungkan rangkaian Forward.")
+        st.write("3. Kontaktor KM2: menghubungkan rangkaian Reverse.")
+        st.write("4. Thermal Overload Relay: melindungi motor dari beban lebih.")
+        st.write("5. Push Button: memberikan perintah Start dan Stop.")
+        st.write("6. Motor induksi 3 fasa: mengubah energi listrik menjadi energi mekanik.")
+
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    st.warning(
+        "Diagram merupakan ilustrasi pembelajaran, bukan gambar kerja "
+        "siap instalasi. Rangkaian nyata membutuhkan interlock listrik "
+        "dan mekanis, proteksi, serta pemeriksaan teknisi kompeten."
+    )
+
+# ==========================================
+# MONITORING
+# ==========================================
+
+elif menu == "Monitoring":
+
+    st.subheader("MOTOR PERFORMANCE MONITORING")
+    st.caption("Data berikut adalah data simulasi, bukan sensor langsung.")
+
+    a, b = st.columns(2)
+
+    with a:
+        st.markdown('<div class="panel">', unsafe_allow_html=True)
+        st.subheader("CURRENT MONITORING")
+        st.metric("Arus motor", f"{arus:.2f} A")
+        st.metric("Tegangan", f"{tegangan} V")
+        st.metric("Frekuensi", f"{frekuensi} Hz")
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    with b:
+        st.markdown('<div class="panel">', unsafe_allow_html=True)
+        st.subheader("SPEED MONITORING")
+        st.metric("Kecepatan motor", f"{abs(rpm)} RPM")
+        st.metric("Arah putaran", motor)
+        st.metric("Daya perkiraan", f"{daya:.2f} kW")
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    st.subheader("CURRENT HISTORY")
+
     if st.session_state.history:
-        st.subheader("Grafik arus")
-        st.line_chart(st.session_state.history, x="Waktu", y="Arus (A)")
-        st.subheader("Grafik kecepatan")
-        st.line_chart(st.session_state.history, x="Waktu", y="Kecepatan (RPM)")
+        st.line_chart(
+            st.session_state.history,
+            x="Waktu",
+            y="Arus"
+        )
 
-elif page == "Riwayat":
-    st.subheader("OPERATION HISTORY")
-    if st.session_state.logs:
-        st.dataframe(st.session_state.logs, use_container_width=True, hide_index=True)
+        st.subheader("SPEED HISTORY")
+        st.line_chart(
+            st.session_state.history,
+            x="Waktu",
+            y="RPM"
+        )
     else:
-        st.info("Belum ada aktivitas. Jalankan kontrol motor untuk membuat catatan.")
-    if st.button("Hapus riwayat"):
+        st.info("Belum ada data monitoring.")
+
+    st.caption(
+        "Grafik bertambah ketika kondisi motor berubah. "
+        "Nilai pengukuran masih berupa simulasi."
+    )
+
+# ==========================================
+# RIWAYAT
+# ==========================================
+
+elif menu == "Riwayat":
+
+    st.subheader("OPERATION HISTORY")
+    st.caption("Catatan aktivitas selama aplikasi digunakan.")
+
+    if st.session_state.logs:
+        st.dataframe(
+            st.session_state.logs,
+            use_container_width=True,
+            hide_index=True
+        )
+    else:
+        st.info("Belum ada aktivitas motor.")
+
+    if st.button("HAPUS RIWAYAT"):
         st.session_state.logs = []
         st.rerun()
 
-elif page == "Tentang":
+# ==========================================
+# ABOUT
+# ==========================================
+
+elif menu == "About":
+
     st.subheader("ABOUT MOTORPHASE PRO")
+
     st.markdown("""
-<div class="panel">
-<h2>⚡ MOTORPHASE PRO</h2>
-<p>Simulasi pembelajaran pengendalian motor induksi tiga fasa Forward-Reverse.</p>
-<ul>
-<li>Kontrol Forward, Reverse, dan Stop</li><li>Visualisasi putaran motor</li><li>Indikator fasa dan status kontaktor</li>
-<li>Diagram daya dan kontrol</li><li>Monitoring tegangan, arus, RPM, dan daya perkiraan</li><li>Simulasi proteksi dan riwayat operasi</li>
-</ul><p>Built with Python and Streamlit.</p>
-</div>
-""", unsafe_allow_html=True)
+    <div class="panel">
+    <h2>⚡ MOTORPHASE PRO</h2>
+    <p>
+    Industrial Motor Control and Monitoring System
+    </p>
+    <p>
+    Aplikasi simulasi pembelajaran untuk memahami
+    sistem pengasutan motor induksi tiga fasa
+    menggunakan metode Forward dan Reverse.
+    </p>
+    <h3>MAIN FEATURES</h3>
+    <ul>
+    <li>Forward, Reverse, dan Stop Control</li>
+    <li>Motor Rotation Visualization</li>
+    <li>Electrical Power Circuit Diagram</li>
+    <li>Control Circuit Diagram</li>
+    <li>Voltage, Current, RPM, dan Power Monitoring</li>
+    <li>Emergency Stop dan Protection Simulation</li>
+    <li>Operation History</li>
+    </ul>
+    <p>Developed with Python and Streamlit.</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+# ==========================================
+# FOOTER
+# ==========================================
 
 st.divider()
-st.caption("MOTORPHASE PRO v2.1 • Educational simulation • Mobile responsive")
+
+st.markdown(
+    "<p style='text-align:center;color:#7892ae;font-size:12px'>"
+    "MOTORPHASE PRO v2.0 | THREE PHASE MOTOR SIMULATOR"
+    "</p>",
+    unsafe_allow_html=True
+)
